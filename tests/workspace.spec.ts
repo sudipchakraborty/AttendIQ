@@ -31,13 +31,16 @@ test('three complete themes persist across pages, refresh and mobile layouts', a
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-theme', id);
   }
+  // Reports open for exactly the chosen dates, so choose the month that has sample punches.
+  await page.getByLabel(/^Start date/).fill('2019-12-01');
+  await page.getByLabel(/^End date/).fill('2019-12-31');
   await page.getByRole('button', { name: 'Report', exact: true }).click();
   await expect(page.getByRole('tab')).toHaveCount(7);
-  await expect(page.getByLabel('Grand total salary', { exact: true })).toHaveText('6,558.48');
+  await expect(page.getByLabel('Grand total salary', { exact: true })).toHaveText('6,910.14');
   for (const [name, id] of themes) {
     await chooseTheme(page, name);
     await expect(page.locator('html')).toHaveAttribute('data-theme', id);
-    await expect(page.getByLabel('Grand total salary', { exact: true })).toHaveText('6,558.48');
+    await expect(page.getByLabel('Grand total salary', { exact: true })).toHaveText('6,910.14');
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
@@ -48,7 +51,7 @@ test('three complete themes persist across pages, refresh and mobile layouts', a
   await expect(page.getByLabel('Grand total salary', { exact: true })).toHaveText('Unavailable');
   await page.reload();
   await expect(page.getByRole('tab')).toHaveCount(7);
-  await expect(page.getByLabel('Grand total salary', { exact: true })).toHaveText('6,558.48');
+  await expect(page.getByLabel('Grand total salary', { exact: true })).toHaveText('6,910.14');
   await page.getByRole('link', { name: 'Back to setup' }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
