@@ -2,6 +2,8 @@ import { useRef } from 'react';
 import { Box, Button, Chip, IconButton, Stack, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { UploadCloud, FileText, X } from 'lucide-react';
+import { browseUpload } from '../../app/savedUploads';
+import type { UploadHandle } from '../../app/savedUploads';
 
 export function FileUpload({
   title,
@@ -10,13 +12,19 @@ export function FileUpload({
   onChange,
   fallback,
   required = false,
+  accept = '.txt',
+  formatHint = 'Use your own text export',
+  badge,
 }: {
   title: string;
   description: string;
   file: File | null;
-  onChange: (file: File | null) => void;
+  onChange: (file: File | null, handle?: UploadHandle) => void;
   fallback?: string;
   required?: boolean;
+  accept?: string;
+  formatHint?: string;
+  badge?: string;
 }) {
   const input = useRef<HTMLInputElement>(null);
   return (
@@ -29,7 +37,7 @@ export function FileUpload({
           {title}
         </Typography>
         <Chip
-          label={required ? 'Required' : fallback ? 'Optional override' : 'Optional'}
+          label={badge ?? (required ? 'Required' : fallback ? 'Optional override' : 'Optional')}
           size="small"
           sx={{ height: 21 }}
         />
@@ -53,7 +61,7 @@ export function FileUpload({
         <input
           ref={input}
           type="file"
-          accept=".txt"
+          accept={accept || undefined}
           aria-label={title}
           style={{ display: 'none' }}
           onChange={(event) => onChange(event.target.files?.[0] || null)}
@@ -78,9 +86,19 @@ export function FileUpload({
           {file?.name || description}
         </Typography>
         <Typography variant="caption" sx={{ ...{ mt: 0.5 }, color: 'text.secondary' }}>
-          {file ? `${(file.size / 1024).toFixed(1)} KB selected` : 'Use your own text export'}
+          {file ? `${(file.size / 1024).toFixed(1)} KB selected` : formatHint}
         </Typography>
-        <Button size="small" onClick={() => input.current?.click()} sx={{ mt: 1 }}>
+        <Button
+          size="small"
+          onClick={() =>
+            void browseUpload(
+              () => input.current?.click(),
+              onChange,
+              accept === '.txt' ? { 'text/plain': ['.txt'] } : undefined,
+            )
+          }
+          sx={{ mt: 1 }}
+        >
           {file ? 'Replace file' : 'Browse files'}
         </Button>
       </Box>

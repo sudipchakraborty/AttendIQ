@@ -10,7 +10,10 @@ const storage = testing
   : resolve(process.env.ATTENDIQ_LEAVE_STORAGE || '.attendiq/leave-review');
 const apiPort = testing ? 8012 : Number(process.env.ATTENDIQ_LEAVE_PORT || 8011);
 const port = testing ? 5181 : Number(process.env.ATTENDIQ_LEAVE_FRONTEND_PORT || 5173);
-const server = await createLeaveReviewServer({ storage });
+const server = await createLeaveReviewServer({
+  storage,
+  developmentBypass: !testing && process.env.ATTENDIQ_DEV_AUTH_BYPASS !== '0',
+});
 await new Promise((resolve, reject) => {
   server.once('error', reject);
   server.listen(apiPort, '127.0.0.1', resolve);

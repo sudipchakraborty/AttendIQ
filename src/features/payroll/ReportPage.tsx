@@ -28,9 +28,10 @@ import { SalarySummary } from './SalarySummary';
 import { salaryCsv } from './payroll';
 import type { ReportPeriod } from './types';
 import { displayDate, money } from '../../shared/format';
+import { ReportSaver } from '../drive/ReportSaver';
 
 export default function ReportPage() {
-  const { values, sources, busy, error, prepare } = useWorkspace();
+  const { values, sources, busy, error, prepare, restoring, drive } = useWorkspace();
   const heading = useRef<HTMLHeadingElement>(null);
   const view = useEmployeeReport(sources, values);
   const { employee, report } = view;
@@ -38,8 +39,8 @@ export default function ReportPage() {
     heading.current?.focus();
   }, []);
   useEffect(() => {
-    if (!sources) void prepare();
-  }, [sources, prepare]);
+    if (!sources && !restoring) void prepare();
+  }, [sources, restoring, prepare]);
   const download = () => {
     if (!employee || !report || !sources) return;
     const url = URL.createObjectURL(
@@ -96,7 +97,7 @@ export default function ReportPage() {
         <Alert
           severity="error"
           action={
-            <Button size="small" onClick={() => void prepare()}>
+            <Button size="small" onClick={() => void prepare(true)}>
               Retry
             </Button>
           }
@@ -118,6 +119,9 @@ export default function ReportPage() {
             />
             <Chip label={`Salary: ${sources.salarySource}`} variant="outlined" size="small" />
           </Stack>
+          {drive.link && (
+            <ReportSaver link={drive.link} sources={sources} values={values} range={view.range} />
+          )}
           <Paper variant="outlined" sx={{ mb: 2.5, overflow: 'hidden' }}>
             <Tabs
               value={employee.id}
@@ -272,7 +276,7 @@ export default function ReportPage() {
                   <Box
                     sx={{
                       display: 'grid',
-                      gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(4, 1fr)' },
+                      gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(5, 1fr)' },
                       gap: 2,
                       py: 2,
                       mb: 2,
@@ -284,7 +288,8 @@ export default function ReportPage() {
                     {[
                       ['Monthly base', money(employee.monthlySalary)],
                       ['Payable work', report.totalHours],
-                      ['Incomplete days', report.incompleteDays],
+                      ['Days present', report.rows.filter((row) => row.start !== null).length],
+                      ['Days missing OUT', report.incompleteDays],
                       ['Missing workdays', report.missingDays],
                     ].map(([label, value]) => (
                       <Box key={label}>
@@ -318,9 +323,9 @@ export default function ReportPage() {
                       Work pay = payable hours × monthly base / scheduled monthly hours. Weekly
                       leave, holidays, and tiffin are excluded from the schedule. Only time up to
                       office end ({values.officeEnd}) counts; actual exit punches remain visible.
-                      Two punches deduct the configured {values.breakMinutes}-minute tiffin; four or
-                      more use recorded breaks. Odd punch counts need review and earn no work pay.
-                      Overnight shifts need manual review.
+                      The first punch is IN and the last is OUT. Intermediate punches are ignored.
+                      The configured {values.breakMinutes}-minute tiffin is deducted. A single punch
+                      records IN and needs review. Overnight shifts need manual review.
                     </Typography>
                     {report.rates.map((rate) => (
                       <Typography

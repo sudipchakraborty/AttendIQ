@@ -12,6 +12,7 @@ import {
 import { alpha } from '@mui/material/styles';
 import type { AttendanceRow } from './types';
 import { displayDate, money } from '../../shared/format';
+import { missingOutStatus } from './payroll';
 
 export function AttendanceTable({ rows, name }: { rows: AttendanceRow[]; name: string }) {
   return (
@@ -29,21 +30,12 @@ export function AttendanceTable({ rows, name }: { rows: AttendanceRow[]; name: s
       <Table
         stickyHeader
         size="small"
-        sx={{ minWidth: 890 }}
+        sx={{ minWidth: 670 }}
         aria-label={`Salary and attendance for ${name}`}
       >
         <TableHead>
           <TableRow>
-            {[
-              'Date',
-              'Name',
-              'Start Time',
-              'Tiffin Time Entry',
-              'Tiffin Time Exit',
-              'Exit Time',
-              'Total Working Hours',
-              'Earned Salary',
-            ].map((label) => (
+            {['Date', 'Name', 'IN', 'OUT', 'Total Working Hours', 'Earned Salary'].map((label) => (
               <TableCell
                 key={label}
                 sx={{ py: 1.7, whiteSpace: label === 'Date' ? 'nowrap' : undefined }}
@@ -60,7 +52,7 @@ export function AttendanceTable({ rows, name }: { rows: AttendanceRow[]; name: s
               hover
               sx={{
                 bgcolor: (theme) =>
-                  row.status === 'Incomplete punches'
+                  row.status === missingOutStatus
                     ? alpha(theme.palette.warning.main, 0.075)
                     : undefined,
                 '&:last-child td': { borderBottom: 0 },
@@ -73,8 +65,7 @@ export function AttendanceTable({ rows, name }: { rows: AttendanceRow[]; name: s
                     variant="caption"
                     sx={{
                       ...{ fontSize: 9, lineHeight: 1.3, display: 'block' },
-                      color:
-                        row.status === 'Incomplete punches' ? 'warning.main' : 'text.secondary',
+                      color: row.status === missingOutStatus ? 'warning.main' : 'text.secondary',
                     }}
                   >
                     {row.status}
@@ -82,7 +73,7 @@ export function AttendanceTable({ rows, name }: { rows: AttendanceRow[]; name: s
                 </Box>
               </TableCell>
               <TableCell sx={{ minWidth: 115, verticalAlign: 'top' }}>{row.name}</TableCell>
-              {[row.start, row.tiffinEntry].map((time, index) => (
+              {[row.start, row.exit].map((time, index) => (
                 <TableCell
                   key={index}
                   sx={{ verticalAlign: 'top', fontVariantNumeric: 'tabular-nums' }}
@@ -95,35 +86,13 @@ export function AttendanceTable({ rows, name }: { rows: AttendanceRow[]; name: s
                   </Typography>
                 </TableCell>
               ))}
-              <TableCell sx={{ verticalAlign: 'top' }}>
-                <Typography
-                  sx={{
-                    ...{ fontSize: 12 },
-                    color: row.tiffinExit ? 'text.primary' : 'text.disabled',
-                  }}
-                >
-                  {row.tiffinExit || 'Not recorded'}
-                </Typography>
-                {row.tiffinDuration && (
-                  <Typography sx={{ ...{ fontSize: 9 }, color: 'text.secondary' }}>
-                    Break: {row.tiffinDuration}
-                  </Typography>
-                )}
-              </TableCell>
-              <TableCell sx={{ verticalAlign: 'top' }}>
-                <Typography
-                  sx={{ ...{ fontSize: 12 }, color: row.exit ? 'text.primary' : 'text.disabled' }}
-                >
-                  {row.exit || 'Not recorded'}
-                </Typography>
-              </TableCell>
               <TableCell sx={{ verticalAlign: 'top', fontVariantNumeric: 'tabular-nums' }}>
                 {row.hours || (
                   <Typography component="span" sx={{ ...{ fontSize: 12 }, color: 'text.disabled' }}>
                     Not recorded
                   </Typography>
                 )}
-                {(row.punches.length > 4 || row.status === 'Incomplete punches') && (
+                {row.punches.length > 2 && (
                   <Box
                     component="details"
                     sx={{ fontSize: 10, mt: 1, maxWidth: 140, color: 'text.secondary' }}
@@ -145,7 +114,7 @@ export function AttendanceTable({ rows, name }: { rows: AttendanceRow[]; name: s
                 }}
               >
                 {money(row.salary)}
-                {row.status === 'Incomplete punches' && (
+                {row.status === missingOutStatus && (
                   <Box sx={{ mt: 0.75 }}>
                     <Chip
                       label="Review"

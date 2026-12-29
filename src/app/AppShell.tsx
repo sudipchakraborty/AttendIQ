@@ -25,11 +25,13 @@ import {
   LogOut,
   CalendarDays,
   Settings,
+  Building2,
 } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { ThemePicker } from '../shared/ThemePicker';
 import { useAuth } from '../features/auth/AuthProvider';
 import { leaveReview, standalone } from './runtime';
+import { localLeaveApi } from '../features/leave/client';
 
 export function AppShell({ children }: PropsWithChildren) {
   const path = useLocation().pathname;
@@ -125,6 +127,13 @@ export function AppShell({ children }: PropsWithChildren) {
           sx={{ ml: 0, width: '100%', flexWrap: { xs: 'wrap', md: 'nowrap' } }}
         >
           {[
+            {
+              name: 'Niyanti Company',
+              path: '/niyanti',
+              icon: Building2,
+              active: path === '/niyanti',
+              permission: '',
+            },
             ...(leaveReview
               ? [
                   {
@@ -186,7 +195,7 @@ export function AppShell({ children }: PropsWithChildren) {
               permission: 'support.send',
             },
           ]
-            .filter((item) => auth.can(item.permission))
+            .filter((item) => !item.permission || auth.can(item.permission))
             .map((item) => (
               <Tooltip title={item.name} key={item.path}>
                 <Button
@@ -240,7 +249,7 @@ export function AppShell({ children }: PropsWithChildren) {
               {leaveReview
                 ? 'Leave applications are saved locally in this review environment.'
                 : standalone
-                  ? 'Your uploads stay in this browser tab. Refreshing clears them.'
+                  ? 'Files are read in this browser. Reports are saved to Google Drive only when it is connected.'
                   : 'Employee and salary records are saved securely on your server.'}
             </Typography>
           </Box>
@@ -301,6 +310,7 @@ export function AppShell({ children }: PropsWithChildren) {
                   '/support': 'Support',
                   '/leave': 'Leave management',
                   '/admin/settings': 'Admin Settings',
+                  '/niyanti': 'Niyanti Company',
                 } as Record<string, string>
               )[path] || 'Workspace'}
             </Box>
@@ -325,6 +335,23 @@ export function AppShell({ children }: PropsWithChildren) {
               sx={{ display: { xs: 'none', lg: 'flex' } }}
             />
             <ThemePicker />
+            {leaveReview && auth.developmentBypass && (
+              <Button
+                size="small"
+                onClick={async () => {
+                  try {
+                    await localLeaveApi('/preview-role', 'POST', {
+                      role: auth.user?.role === 'Admin' ? 'Employee' : 'Admin',
+                    });
+                    await auth.refresh();
+                  } catch {
+                    setLogoutError('Could not switch preview view. Please try again.');
+                  }
+                }}
+              >
+                {auth.user?.role === 'Admin' ? 'Employee preview' : 'Admin preview'}
+              </Button>
+            )}
             {!standalone && (
               <Button
                 size="small"

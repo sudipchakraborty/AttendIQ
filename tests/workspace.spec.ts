@@ -85,7 +85,7 @@ test('uploaded payroll retains state and applies cutoff, holidays and CSV totals
   const download = await downloadPromise;
   const csv = await readFile((await download.path())!, 'utf8');
   expect(csv).toContain('4154.85');
-  expect(csv).toContain('Incomplete punches');
+  expect(csv).toContain('Present — OUT missing');
   await page.getByRole('link', { name: 'Back to setup' }).click();
   await expect(page.getByLabel(/^Office end time/)).toHaveValue('18:00');
   await expect(page.getByRole('button', { name: 'Clear Salary list' })).toBeVisible();

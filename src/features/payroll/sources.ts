@@ -1,9 +1,10 @@
 import type { PayrollSources } from './types';
 import { api } from '../../shared/api';
 import type { ManagedEmployee } from '../employees/types';
-import { parseAttendance, parseSalaries, matchEmployees, parseHolidays } from './payroll';
+import { parseAttendance, matchEmployees, parseHolidays } from './payroll';
 import { localCalculations } from '../../app/runtime';
 import { loadLocalSources } from './localSources';
+import { readSalaryFile } from './salaryFile';
 
 export async function loadPayrollSources(
   attendance: File | null = null,
@@ -11,15 +12,10 @@ export async function loadPayrollSources(
   holidayFile: File | null = null,
 ): Promise<PayrollSources> {
   if (localCalculations) return loadLocalSources(attendance, salary, holidayFile);
-  for (const file of [attendance, salary].filter((file): file is File => file !== null)) {
-    if (!/\.txt$/i.test(file.name))
-      throw new Error(
-        'Please use text (.txt) files in the supplied attendance and salary formats.',
-      );
-  }
-  const [attendanceText, salaryText] = await Promise.all([
+  if (attendance && !/\.txt$/i.test(attendance.name)) throw new Error('Use a TXT attendance file.');
+  const [attendanceText, rates] = await Promise.all([
     attendance ? attendance.text() : null,
-    salary ? salary.text() : null,
+    salary ? readSalaryFile(salary) : null,
   ]);
   const defaults = await api<{
     attendance: string;
@@ -38,7 +34,6 @@ export async function loadPayrollSources(
     throw new Error('Use a TXT or CSV holiday file with YYYY-MM-DD dates, one per line.');
   const holidays = holidayFile ? parseHolidays(await holidayFile.text()) : undefined;
   const normalized = (name: string) => name.trim().replace(/\s+/g, ' ').toUpperCase();
-  const rates = salaryText === null ? null : parseSalaries(salaryText);
   const employees = defaults.employees.map((employee) => ({
     id: employee.id,
     name: employee.name,

@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import {
   Box,
   Button,
@@ -16,6 +17,8 @@ import {
 } from '@mui/material';
 import { Plus, X } from 'lucide-react';
 import type { Holiday } from '../payroll/types';
+import { browseUpload } from '../../app/savedUploads';
+import type { UploadHandle } from '../../app/savedUploads';
 
 export function HolidayEditor({
   holidays,
@@ -30,8 +33,9 @@ export function HolidayEditor({
   mode: 'manual' | 'file';
   onMode: (mode: 'manual' | 'file') => void;
   file: File | null;
-  onFile: (file: File | null) => void;
+  onFile: (file: File | null, handle?: UploadHandle) => void;
 }) {
+  const input = useRef<HTMLInputElement>(null);
   const update = (index: number, field: keyof Holiday, value: string) =>
     onChange(holidays.map((row, i) => (i === index ? { ...row, [field]: value } : row)));
   return (
@@ -121,16 +125,37 @@ export function HolidayEditor({
         </>
       ) : (
         <Box>
-          <Button component="label" variant="outlined" fullWidth>
+          <input
+            ref={input}
+            hidden
+            type="file"
+            accept=".txt,.csv"
+            aria-label="Holiday file"
+            onChange={(event) => onFile(event.target.files?.[0] || null)}
+          />
+          <Button
+            variant="outlined"
+            fullWidth
+            onClick={() =>
+              void browseUpload(() => input.current?.click(), onFile, {
+                'text/plain': ['.txt'],
+                'text/csv': ['.csv'],
+              })
+            }
+          >
             {file?.name || 'Choose holiday file'}
-            <input
-              hidden
-              type="file"
-              accept=".txt,.csv"
-              aria-label="Holiday file"
-              onChange={(event) => onFile(event.target.files?.[0] || null)}
-            />
           </Button>
+          {file && (
+            <Button
+              size="small"
+              onClick={() => {
+                onFile(null);
+                if (input.current) input.current.value = '';
+              }}
+            >
+              Clear holiday file
+            </Button>
+          )}
           <Typography
             variant="caption"
             sx={{ ...{ mt: 1, display: 'block' }, color: 'text.secondary' }}

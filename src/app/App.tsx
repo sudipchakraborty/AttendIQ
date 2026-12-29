@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Box, CircularProgress } from '@mui/material';
+import { Box, CircularProgress, Typography } from '@mui/material';
 import { HashRouter, Navigate, Route, Routes, Outlet } from 'react-router-dom';
 import { WorkspaceProvider } from './WorkspaceProvider';
 import { AppShell } from './AppShell';
@@ -40,7 +40,7 @@ function PrivateLayout() {
   const { user } = useAuth();
   return (
     <ProtectedApp>
-      <WorkspaceProvider key={user?.id}>
+      <WorkspaceProvider key={user?.id} workspace={user?.id ?? 'local'}>
         <AppShell>
           <Outlet />
         </AppShell>
@@ -63,6 +63,10 @@ export default function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route element={<PrivateLayout />}>
               <Route path="/" element={<HomePage />} />
+              <Route
+                path="/niyanti"
+                element={<Typography variant="h1">Niyanti Company</Typography>}
+              />
               {leaveReview && (
                 <>
                   <Route path="/leave" element={<LeaveAccess />} />

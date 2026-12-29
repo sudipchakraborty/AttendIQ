@@ -13,6 +13,7 @@ import type {
 } from './types';
 
 const normalizeName = (name: string) => name.trim().replace(/\s+/g, ' ').toUpperCase();
+export const missingOutStatus = 'Present — OUT missing';
 
 export function parseAttendance(text: string): Punch[] {
   const lines = text
@@ -231,6 +232,8 @@ export function calculateEmployeeReport(
   for (const cursor = new Date(first); cursor <= last; cursor.setUTCDate(cursor.getUTCDate() + 1)) {
     const date = isoDate(cursor),
       times = [...(byDay.get(date) || [])].sort();
+    const start = times[0] ?? null;
+    const exit = times.length >= 2 ? times[times.length - 1] : null;
     const offDay = holidays.has(date)
       ? 'Holiday'
       : (settings.weeklyLeave || []).includes(
@@ -241,26 +244,18 @@ export function calculateEmployeeReport(
     let workedSeconds = null,
       status = offDay || 'No punches';
     if (!times.length && !offDay) missingDays++;
-    if (times.length % 2) {
-      status = 'Incomplete punches';
-      incompleteDays++;
-    } else if (times.length >= 2) {
-      workedSeconds = 0;
-      for (let i = 0; i < times.length; i += 2)
-        workedSeconds += Math.max(
-          0,
-          Math.min(seconds(times[i + 1]), cutoffSeconds) -
-            Math.min(seconds(times[i]), cutoffSeconds),
-        );
-      if (times.length === 2)
-        workedSeconds = Math.max(0, workedSeconds - Number(settings.breakMinutes || 0) * 60);
-      status =
-        times.length === 2
-          ? 'Configured break deducted'
-          : times.length > 4
-            ? 'Multiple breaks'
-            : 'Complete';
+    if (start && exit) {
+      workedSeconds = Math.max(
+        0,
+        Math.min(seconds(exit), cutoffSeconds) -
+          seconds(start) -
+          Number(settings.breakMinutes || 0) * 60,
+      );
+      status = 'Configured break deducted';
       totalSeconds += workedSeconds;
+    } else if (start) {
+      status = missingOutStatus;
+      incompleteDays++;
     }
     const rate = monthRate(date);
     const month = date.slice(0, 7);
@@ -291,11 +286,11 @@ export function calculateEmployeeReport(
     rows.push({
       date,
       name: employee.name,
-      start: times[0] || null,
-      tiffinEntry: times.length >= 3 ? times[1] : null,
-      tiffinExit: times.length >= 3 ? times[2] : null,
-      tiffinDuration: times.length >= 3 ? duration(seconds(times[2]) - seconds(times[1])) : null,
-      exit: times.length >= 2 && times.length % 2 === 0 ? times.at(-1)! : null,
+      start,
+      tiffinEntry: null,
+      tiffinExit: null,
+      tiffinDuration: null,
+      exit,
       hours: workedSeconds === null ? null : duration(workedSeconds),
       salary,
       status,

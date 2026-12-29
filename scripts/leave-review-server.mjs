@@ -71,6 +71,7 @@ async function readBody(req) {
 export async function createLeaveReviewServer({
   storage,
   seedPath = new URL('./leave-review-seed.json', import.meta.url),
+  developmentBypass = false,
 }) {
   await mkdir(storage, { recursive: true });
   const configPath = join(storage, 'config.json');
@@ -136,6 +137,7 @@ export async function createLeaveReviewServer({
   function sessionData(session) {
     const user = session && state.users.find((u) => u.id === session.userId);
     return {
+      developmentBypass,
       user: user ? publicUser(user) : null,
       permissions: !user
         ? []
@@ -171,6 +173,21 @@ export async function createLeaveReviewServer({
       if (session && session.expires < Date.now()) {
         sessions.delete(sessionId);
         session = undefined;
+      }
+      if (developmentBypass && !session) {
+        const user = state.users.find((entry) => entry.role === 'Admin');
+        if (!user) fail(503, 'Preview administrator is missing.');
+        const id = randomBytes(32).toString('hex');
+        session = {
+          userId: user.id,
+          csrf: randomBytes(24).toString('hex'),
+          expires: Date.now() + lifetime,
+        };
+        sessions.set(id, session);
+        res.setHeader(
+          'Set-Cookie',
+          `${cookieName}=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800`,
+        );
       }
       if (route === '/session' && req.method === 'GET') return send(200, sessionData(session));
       if (route === '/login' && req.method === 'POST') {
@@ -210,6 +227,14 @@ export async function createLeaveReviewServer({
       const admin = user.role === 'Admin';
       if (mutating && req.headers['x-leave-csrf'] !== session.csrf)
         fail(403, 'Your session changed. Refresh and try again.');
+      if (developmentBypass && route === '/preview-role' && req.method === 'POST') {
+        const { role } = await readBody(req);
+        if (!['Admin', 'Employee'].includes(role)) fail(400, 'Choose Admin or Employee.');
+        const target = state.users.find((entry) => entry.role === role);
+        if (!target) fail(404, 'Preview user is missing.');
+        session.userId = target.id;
+        return send(200, sessionData(session));
+      }
       if (route === '/logout' && req.method === 'POST') {
         sessions.delete(sessionId);
         res.setHeader('Set-Cookie', `${cookieName}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`);

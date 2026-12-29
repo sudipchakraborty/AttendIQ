@@ -4,6 +4,50 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+test('password-free preview opens admin and employee views; normal mode stays locked', async () => {
+  const { createLeaveReviewServer } = await import('../scripts/leave-review-server.mjs');
+  const storage = await mkdtemp(join(tmpdir(), 'attendiq-preview-'));
+  const server = await createLeaveReviewServer({ storage, developmentBypass: true });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}/local-leave-api`;
+  try {
+    const response = await fetch(`${base}/session`);
+    const session = await response.json();
+    assert.equal(session.developmentBypass, true);
+    assert.equal(session.user.role, 'Admin');
+    const cookie = response.headers.get('set-cookie').split(';')[0];
+    assert.equal(
+      (await fetch(`${base}/settings/hours`, { headers: { Cookie: cookie } })).status,
+      200,
+    );
+    const switched = await fetch(`${base}/preview-role`, {
+      method: 'POST',
+      headers: {
+        Cookie: cookie,
+        'Content-Type': 'application/json',
+        'X-Leave-CSRF': session.csrfToken,
+      },
+      body: JSON.stringify({ role: 'Employee' }),
+    });
+    assert.equal(switched.status, 200);
+    assert.equal((await switched.json()).user.role, 'Employee');
+    const applied = await fetch(`${base}/leaves`, {
+      method: 'POST',
+      headers: {
+        Cookie: cookie,
+        'Content-Type': 'application/json',
+        'X-Leave-CSRF': session.csrfToken,
+      },
+      body: JSON.stringify({ type: 'SL', date: '2026-11-12', days: 1 }),
+    });
+    assert.equal(applied.status, 201);
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+    await rm(storage, { recursive: true, force: true });
+  }
+});
+
 test('local leave API enforces identity, approval policy and JSON persistence', async () => {
   const { createLeaveReviewServer } = await import('../scripts/leave-review-server.mjs');
   const storage = await mkdtemp(join(tmpdir(), 'attendiq-leave-'));

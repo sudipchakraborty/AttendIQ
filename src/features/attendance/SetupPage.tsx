@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import {
   Alert,
   Box,
@@ -26,11 +27,33 @@ import { useWorkspace } from '../../app/WorkspaceProvider';
 import { SectionCard } from '../../shared/SectionCard';
 import { FileUpload } from './FileUpload';
 import { HolidayEditor } from './HolidayEditor';
+import { DriveConnection } from '../drive/DriveConnection';
+import { DriveFileBox } from '../drive/DriveFileBox';
 import { localCalculations as standalone } from '../../app/runtime';
 
 export default function SetupPage() {
-  const { values, update, files, setFile, busy, error, prepare } = useWorkspace();
+  const {
+    values,
+    update,
+    files,
+    setFile,
+    drive,
+    setDrive,
+    setDriveFile,
+    busy,
+    error,
+    prepare,
+    restoring,
+    reopenReport,
+  } = useWorkspace();
   const navigate = useNavigate();
+  useEffect(() => {
+    if (reopenReport && !restoring) {
+      void prepare().then((ready) => {
+        if (ready) navigate('/report');
+      });
+    }
+  }, [reopenReport, restoring, prepare, navigate]);
   const days =
     values.dateRange.start && values.dateRange.end
       ? Math.max(
@@ -51,7 +74,7 @@ export default function SetupPage() {
       >
         <Box>
           <Typography variant="h1">
-            A good month starts with clarity
+            Intelligent Attendance System
             <Box component="span" sx={{ color: 'primary.main' }}>
               .
             </Box>
@@ -98,7 +121,7 @@ export default function SetupPage() {
         component="form"
         onSubmit={async (event) => {
           event.preventDefault();
-          if (await prepare()) navigate('/report');
+          if (await prepare(true)) navigate('/report');
         }}
       >
         <Box
@@ -123,6 +146,7 @@ export default function SetupPage() {
                 />
               }
             >
+              {standalone && <DriveConnection settings={drive} onChange={setDrive} />}
               <Box
                 sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}
               >
@@ -130,17 +154,38 @@ export default function SetupPage() {
                   title="Monthly attendance"
                   description="Drop in your attendance"
                   file={files.attendance}
-                  onChange={(file) => setFile('attendance', file)}
+                  onChange={(file, handle) => setFile('attendance', file, handle)}
                   fallback={standalone ? undefined : 'Attendance.TXT'}
-                  required={standalone}
+                  badge={standalone ? 'My Computer' : undefined}
                 />
+                {standalone && (
+                  <DriveFileBox
+                    title="Monthly attendance"
+                    kind="attendance"
+                    link={drive.link}
+                    file={drive.attendance}
+                    onChange={(file) => setDriveFile('attendance', file)}
+                  />
+                )}
                 <FileUpload
                   title="Salary list"
                   description="Add your salary list"
                   file={files.salary}
-                  onChange={(file) => setFile('salary', file)}
+                  onChange={(file, handle) => setFile('salary', file, handle)}
                   fallback={standalone ? undefined : 'Salary.txt'}
+                  accept=""
+                  formatHint="Word (DOCX), Excel, CSV or text"
+                  badge={standalone ? 'My Computer' : undefined}
                 />
+                {standalone && (
+                  <DriveFileBox
+                    title="Salary list"
+                    kind="salary"
+                    link={drive.link}
+                    file={drive.salary}
+                    onChange={(file) => setDriveFile('salary', file)}
+                  />
+                )}
               </Box>
               <Stack
                 direction="row"
@@ -150,7 +195,7 @@ export default function SetupPage() {
                 <ShieldCheck size={14} />
                 <Typography variant="caption">
                   {standalone
-                    ? 'Upload attendance to calculate working days and leave. Salary is optional. Files stay in this browser tab and clear on refresh.'
+                    ? 'Choose each file from your computer or Google Drive. The latest choice is used and remembered in this browser. Clear a file to stop reusing it.'
                     : 'Missing uploads use the saved server files. Report calculations run in this browser.'}
                 </Typography>
               </Stack>
@@ -204,7 +249,7 @@ export default function SetupPage() {
                 mode={values.holidayMode}
                 onMode={(holidayMode) => update({ holidayMode })}
                 file={files.holiday}
-                onFile={(file) => setFile('holiday', file)}
+                onFile={(file, handle) => setFile('holiday', file, handle)}
               />
             </SectionCard>
             <SectionCard
@@ -306,8 +351,7 @@ export default function SetupPage() {
                   </Typography>
                 </Stack>
                 <Alert severity="info" icon={false}>
-                  If there are no punches in this period, the report opens the employee’s first
-                  recorded month.
+                  The report opens for exactly these dates, from start to end.
                 </Alert>
               </Stack>
             </SectionCard>
@@ -347,7 +391,7 @@ export default function SetupPage() {
               {[
                 [
                   'Source files',
-                  `${Number(Boolean(files.attendance)) + Number(Boolean(files.salary))} uploaded${standalone ? '' : ' · defaults ready'}`,
+                  `${Number(Boolean(files.attendance || drive.attendance)) + Number(Boolean(files.salary || drive.salary))} selected${standalone ? '' : ' · defaults ready'}`,
                 ],
                 ['Weekly days off', values.weeklyLeave.length],
                 [
@@ -399,7 +443,7 @@ export default function SetupPage() {
           <Button
             variant="contained"
             type="submit"
-            disabled={busy}
+            disabled={busy || restoring}
             endIcon={<ArrowRight size={17} />}
             sx={{ minWidth: 155 }}
           >

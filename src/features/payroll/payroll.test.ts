@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import JSZip from 'jszip';
+import { utils, write } from 'xlsx';
+import { loadLocalSources } from './localSources';
 import {
   parseAttendance,
   parseSalaries,
@@ -17,6 +20,49 @@ const attendanceText = readFileSync(
   'utf8',
 );
 const salaryText = readFileSync(new URL('../../assets/Salary.txt', import.meta.url), 'utf8');
+
+test('imports Excel, Word, CSV and renamed text salary lists using the report workflow', async () => {
+  const name = parseSalaries(salaryText)[0].name;
+  const attendance = new File([attendanceText], 'Attendance.TXT');
+  const workbook = utils.book_new();
+  utils.book_append_sheet(
+    workbook,
+    utils.aoa_to_sheet([
+      ['Employee Name', 'Department', 'Monthly Salary'],
+      [name, 'Office', 12345],
+    ]),
+    'Salaries',
+  );
+  const word = new JSZip();
+  word.file(
+    'word/document.xml',
+    `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+      <w:body><w:tbl>
+        <w:tr><w:tc><w:p><w:r><w:t>Name</w:t></w:r></w:p></w:tc>
+          <w:tc><w:p><w:r><w:t>Salary</w:t></w:r></w:p></w:tc></w:tr>
+        <w:tr><w:tc><w:p><w:r><w:t>${name}</w:t></w:r></w:p></w:tc>
+          <w:tc><w:p><w:r><w:t>12,345</w:t></w:r></w:p></w:tc></w:tr>
+      </w:tbl></w:body></w:document>`,
+  );
+  const docxBytes = await word.generateAsync({ type: 'arraybuffer' });
+  const files = [
+    new File([write(workbook, { bookType: 'xlsx', type: 'array' })], 'Salary.xlsx'),
+    new File([write(workbook, { bookType: 'biff8', type: 'array' })], 'Salary.xls'),
+    new File([docxBytes], 'Salary.docx'),
+    new File([docxBytes], 'Salary.data'),
+    new File([`Name,Salary\n"${name}","12,345"`], 'Salary.csv'),
+    new File([`${name}\t12345`], 'Salary.data'),
+  ];
+  for (const file of files) {
+    const result = await loadLocalSources(attendance, file, null);
+    assert.equal(result.salarySource, file.name);
+    assert.equal(result.employees.find((employee) => employee.name === name)?.monthlySalary, 12345);
+  }
+  await assert.rejects(
+    loadLocalSources(attendance, new File(['Unknown person\tnot a salary'], 'Salary.data'), null),
+    /invalid salary row/i,
+  );
+});
 test('reads every device punch and preserves unnamed employee IDs', () => {
   const punches = parseAttendance(attendanceText);
   assert.equal(punches.length, 279);
@@ -65,13 +111,13 @@ test('pays only complete worked hours and flags unpaid incomplete punches', () =
   }));
   punches.push({ id: '1', date: '2026-10-02', time: '09:00:00' });
   const report = calculateEmployeeReport(person, punches, '2026-10-01', '2026-10-31', settings);
-  assert.equal(report.rows[0].hours, '8:30:00');
-  assert.equal(report.rows[0].tiffinEntry, '14:00:00');
-  assert.equal(report.rows[1].status, 'Incomplete punches');
+  assert.equal(report.rows[0].hours, '9:00:00');
+  assert.equal(report.rows[0].tiffinEntry, null);
+  assert.equal(report.rows[1].status, 'Present — OUT missing');
   assert.equal(report.rows[1].hours, null);
-  assert.equal(report.rows[0].salary, 555.56);
+  assert.equal(report.rows[0].salary, 588.24);
   assert.equal(report.rows[1].salary, 0);
-  assert.equal(report.totalSalary, 555.56);
+  assert.equal(report.totalSalary, 588.24);
 });
 test('two punches subtract configured tiffin; exact duplicates do not create false pairs', () => {
   const punches = ['09:00:00', '09:00:00', '18:00:00'].map((time) => ({
@@ -145,7 +191,7 @@ test('CSV carries actual calculated amounts, review status and source names', ()
   });
   assert.ok(csv.includes('"0.00"'));
   assert.ok(csv.includes('Recorded hours'));
-  assert.ok(csv.includes('"Incomplete punches"'));
+  assert.ok(csv.includes('"Present — OUT missing"'));
   assert.ok(csv.includes('"Attendance.TXT"'));
   assert.ok(csv.includes('"09:00:00"'));
   assert.ok(!csv.includes('Sample'));
@@ -174,19 +220,32 @@ test('uses each employee recorded dates when the selected range contains none', 
   });
 });
 
-test('shows recorded tiffin return on three-punch days without inventing exit or work hours', () => {
-  const punches = ['09:00:00', '13:00:00', '14:00:00'].map((time) => ({
-    id: '1',
-    date: '2026-10-01',
-    time,
-  }));
-  const row = calculateEmployeeReport(person, punches, '2026-10-01', '2026-10-01', settings)
-    .rows[0];
-  assert.equal(row.tiffinEntry, '13:00:00');
-  assert.equal(row.tiffinExit, '14:00:00');
-  assert.equal(row.tiffinDuration, '1:00:00');
-  assert.equal(row.exit, null);
-  assert.equal(row.hours, null);
+test('uses Mahendra’s first and last punches even with an unsorted intermediate punch', () => {
+  const employee = { ...person, name: 'Mahendra Kole' };
+  const date = '2026-11-13';
+  const punches = ['22:43:24', '13:00:00', '07:12:11'].map((time) => ({ id: '1', date, time }));
+  const row = calculateEmployeeReport(employee, punches, date, date, {
+    ...settings,
+    breakMinutes: 30,
+  }).rows[0];
+  assert.equal(row.start, '07:12:11');
+  assert.equal(row.exit, '22:43:24');
+  assert.equal(row.hours, '10:47:49');
+  assert.equal(row.tiffinEntry, null);
+  assert.equal(row.tiffinExit, null);
+  assert.equal(row.tiffinDuration, null);
+});
+
+test('counts Mahendra’s single 14 November punch as attendance without inventing an OUT time', () => {
+  const date = '2026-11-14';
+  const punch = { id: '1', date, time: '18:25:19' };
+  const report = calculateEmployeeReport(person, [punch, punch], date, date, settings);
+  assert.equal(report.rows[0].status, 'Present — OUT missing');
+  assert.equal(report.rows[0].start, '18:25:19');
+  assert.equal(report.rows[0].exit, null);
+  assert.equal(report.rows[0].hours, null);
+  assert.equal(report.incompleteDays, 1);
+  assert.equal(report.missingDays, 0);
 });
 
 test('scheduled monthly hours exclude leave and holidays; half day earns half daily pay', () => {
@@ -257,14 +316,14 @@ test('holiday text excludes actual dates from the monthly denominator and reject
   assert.throws(() => parseHolidays('2026-02-31,Bad date'), /holiday/i);
 });
 
-test('caps every paired interval at office end while preserving actual recorded exit', () => {
+test('caps payable hours at office end while preserving actual recorded exit', () => {
   const schedule = {
     officeStart: '09:00',
     officeEnd: '18:00',
     breakMinutes: 60,
     weeklyLeave: ['Sun'],
   };
-  const times = ['09:00:00', '13:00:00', '14:00:00', '20:00:00'];
+  const times = ['09:00:00', '13:00:00', '15:00:00', '20:00:00'];
   const punches = times.map((time) => ({ id: '1', date: '2026-10-01', time }));
   const report = calculateEmployeeReport(
     { ...person, monthlySalary: 21600 },
